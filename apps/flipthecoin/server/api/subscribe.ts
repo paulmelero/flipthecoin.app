@@ -12,8 +12,8 @@ export default defineEventHandler(async (event: H3Event) => {
       });
     }
 
-    // `cloudflare` is only present with the Cloudflare preset (cf:preview / prod);
-    // the Node dev preset has no bindings and the KV write becomes a no-op.
+    // Bindings come from server/plugins/cloudflare-context.ts in both dev
+    // (wrangler local proxy) and production (Cloudflare preset).
     const KV = event.context.cloudflare?.env?.flipthecoin_emails_list;
 
     await KV?.put('email', body.email).then(console.log);

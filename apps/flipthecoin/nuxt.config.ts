@@ -114,15 +114,19 @@ export default defineNuxtConfig({
     // Routes are fixed at build time (no runtime addRoute); builds the server
     // route matcher once instead of per request.
     staticRoutes: true,
+    // Polyfills `process` etc. for the client bundle. The Rsbuild builder defines
+    // `process.dev`/`process.client` but not `process` itself, and better-auth /
+    // nuxt-i18n-micro client code reads `process.env`, which otherwise throws
+    // `process is not defined` during hydration.
+    clientNodeCompat: true,
   },
   // nitroLegacy stays on (the default with `nitro` v3): @graficos/nuxt-comments
   // and @nuxtjs/better-auth server runtimes still import from `h3` / `#imports`.
   nitro: {
     // Nitro v3 RC cannot boot this app's dev server in workerd (rolldown:
     // global-scope crypto; rollup: Vue CJS crash), so dev runs on the Node
-    // preset, like graficos.net. Production always builds for Workers. In dev
-    // the Cloudflare bindings are absent: use `cf:preview` (wrangler dev on
-    // the built output) to exercise comments/auth/KV locally.
+    // preset, like graficos.net. Production always builds for Workers. Bindings
+    // in dev come from server/plugins/cloudflare-context.ts.
     preset:
       process.env.NODE_ENV === 'production' ? 'cloudflare_module' : undefined,
     // Nitro externalizes the client-only SQLite wasm import. Give the dev server
@@ -199,7 +203,20 @@ export default defineNuxtConfig({
     '@nuxtjs/better-auth', // also auto-added by @graficos/nuxt-comments
     '@graficos/nuxt-comments',
     // Runs last, after the modules above have registered their Nitro config.
-    function nitroV3Compat(_options, nuxt) {
+    function buildCompat(_options, nuxt) {
+      // The Rsbuild builder defines `process.dev`/`process.client` but not
+      // `process.env.NODE_ENV`, which Vite's builder does. better-auth's client
+      // reads `process.env.NODE_ENV` at module scope, so without this define the
+      // client throws `process is not defined`. `process.env` also keeps the
+      // other `process.env.*` reads in client-side deps (nuxt-i18n-micro) safe.
+      nuxt.hook('rsbuild:config', (config) => {
+        const source = config.environments?.client?.source;
+        if (!source?.define) return;
+        source.define['process.env'] = JSON.stringify({
+          NODE_ENV: nuxt.options.dev ? 'development' : 'production',
+        });
+      });
+
       nuxt.hook('nitro:config', (config) => {
         // @nuxtjs/color-mode still sets Nitro v2's `externals.inline`; Nitro v3
         // wants the same packages in `noExternals`.

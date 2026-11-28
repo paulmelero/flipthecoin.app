@@ -37,7 +37,7 @@ Migration notes for `flipthecoin.app`, following the graficos.net migration
 - **`hooks.ready` content template patch**: Rsbuild parses `@nuxt/content`'s virtual
   `components.ts` as JavaScript, so the hook strips its `: string[]` annotations and
   resolves its relative import paths to absolute ones.
-- **`nitroV3Compat` inline module** (`nitro:config` hook):
+- **`buildCompat` inline module** (`nitro:config` + `rsbuild:config` hooks):
   - moves `@nuxtjs/color-mode`'s Nitro v2 `externals.inline` to `noExternals`;
   - aliases `#content/local-adapter` to `server/content-local-adapter.stub.ts` when the
     preset is Cloudflare: the worker uses D1, prerendering still needs local SQLite.
@@ -61,15 +61,40 @@ Nitro v3 RC cannot boot this app's dev server inside workerd:
   `Cannot read properties of undefined (reading 'extend')` in Vue's CJS build.
 
 So `nitro.preset` is `cloudflare_module` only when `NODE_ENV=production`, like graficos.net.
-Consequences for `pnpm dev` (Node preset):
 
-- content, pages and the glossary API work (content uses local SQLite in dev);
-- **Cloudflare bindings are absent**: comments and auth return 500 (the module throws
-  "D1 binding DB not found") and the newsletter KV write is a no-op (`subscribe.ts` reads
-  `event.context.cloudflare?.env?.…`);
-- use `pnpm cf:preview` (wrangler dev on the built `.output`) for full-fidelity local
-  testing of comments/auth/KV — verified 200s there for `/`, get-session, comments,
-  subscribe and the glossary API.
+**Bindings in dev** (`server/plugins/cloudflare-context.ts`): the deprecated
+`nitro-cloudflare-dev` module solved this on Nitro 2 with wrangler's `getPlatformProxy()`;
+Nitro 3's built-in emulation only exists inside the workerd dev preset (which this app
+can't use, see above). The plugin therefore calls `getPlatformProxy()` itself, guarded by
+`import.meta.dev`, so dev gets real D1/KV bindings backed by `.wrangler/state/v3` —
+shared with `cf:preview` — and the production bundle tree-shakes `wrangler` out
+(verified: no `getPlatformProxy` in `.output/server`). Comments, auth and the
+newsletter KV write work in `pnpm dev` again, with the same data as `cf:preview`.
+`pnpm cf:preview` (wrangler dev on the built `.output`) remains the full-fidelity check
+for the worker runtime — verified 200s there for `/`, get-session, comments, subscribe,
+the glossary API and the sitemap.
+
+## `process is not defined` in the client (Rsbuild define gap)
+
+Symptom: every page errored during hydration with `H3Error: process is not defined`,
+plus a hydration mismatch on the error page. Cause: `@nuxt/rsbuild-builder`'s
+`getNuxtDefines()` defines `process.dev`, `process.client`, `process.server`, … but **not**
+`process.env.NODE_ENV`, while `@nuxt/vite-builder` does define it
+(`"process.env.NODE_ENV": JSON.stringify(nuxt.options.vite.mode)`). `better-auth`'s Vue
+client store reads `process.env.NODE_ENV` at module scope, so the chunk throws on import.
+Fix in `nuxt.config.ts` (`buildCompat` module, `rsbuild:config` hook), client environment only:
+
+```ts
+source.define['process.env'] = JSON.stringify({
+  NODE_ENV: nuxt.options.dev ? 'development' : 'production',
+});
+```
+
+Defining `process.env` (not just `process.env.NODE_ENV`) also covers the other
+`process.env.*` reads in client-side deps (`nuxt-i18n-micro` reads
+`process.env.NUXT_I18N_DEFAULT_LOCALE`). `experimental.clientNodeCompat: true` is on too
+(it aliases `node:` builtins for the client, as in graficos.net) but it does not provide a
+`process` global — the define is what fixes this.
 
 ## Better Auth stays at 0.3.3
 
@@ -85,13 +110,53 @@ for newer better-auth.
   path its `isInternalPath` filter treats as "internal" (`/^\/sitemap.*\.xml$/`, `/robots.txt`,
   favicon, `*.xml|txt|ico|json|js|css|…`) from the prerender seed set — so the
   `'/sitemap.xml': { prerender: true }` route rule never took effect and the sitemap was
-  SSR'd from D1 on every hit. The `nitroV3Compat` inline module (last in `modules`, so its
+  SSR'd from D1 on every hit. The `buildCompat` inline module (last in `modules`, so its
   hook runs after the i18n module's) re-adds `/sitemap.xml` to the seeds; `/robots.txt` is a
   static public file and needs nothing. Verified: 205 prerendered routes (was 204), the
   sitemap ships as a 49 KB static `application/xml` file in `.output/public/`, and
   `wrangler dev` serves it with 200 without touching D1.
 - `wrangler.toml` `main` triggers a harmless Nitro warning ("Wrangler config main is
   overridden"): Nitro generates `.output/server/wrangler.json` with its own `main`.
+
+## Known warnings that are not regressions
+
+- **Iconify hydration mismatch** (`viewBox 0 0 24 24` on the server vs the 16×16
+  placeholder on the client). `@iconify/vue` fetches icon data from the Iconify API at
+  runtime; during hydration it renders its placeholder until data arrives. The
+  `@iconify-json/*` packages in `devDependencies` are not loaded by anything. Pre-existing
+  and unrelated to the migration; fix by adopting `@nuxt/icon` (or preloading collections
+  with `addCollection`). Vue reports it as check-only, the DOM is not rectified.
+- **`/_fonts/*` 404s in `pnpm dev`.** `@nuxt/fonts` 1.2.1 serves fonts in dev from an
+  in-memory map through a dev handler that it registers with a `nuxt` variant
+  (`addDevServerHandler({ handler: { nuxt, nitro2 } })`). Under the Nitro 3 Node preset that
+  handler is never reached (verified: `/_fonts/does-not-exist.woff2` and a real hash both
+  404 while `/sitemap.xml` and Nitro routes are served), so the browser falls back to the
+  system font in dev. Production is unaffected — fonts are written to
+  `.output/public/_fonts/` and served as static assets (verified in `wrangler dev`).
+  Dev-only, cosmetic.
+- **`@nuxtjs/mdc` dynamic-import warning** under Rspack: "Rspack cannot determine which
+  modules to bundle" for `@nuxtjs/mdc/dist/runtime/parser/utils/plugins.js`. Harmless.
+
+## Upstream issues worth reporting
+
+1. **`@nuxt/rsbuild-builder` does not define `process.env.NODE_ENV` for the client**
+   (`getNuxtDefines()`), unlike `@nuxt/vite-builder`. Any dependency reading it at module
+   scope throws `process is not defined`; `better-auth` does exactly that. Our workaround
+   is the `process.env` define in `buildCompat`.
+2. **Nitro v3's Cloudflare dev emulation is only available inside the workerd dev preset.**
+   Projects whose server has Node-native dependencies (`@nuxt/content`'s local SQLite via
+   `better-sqlite3`) cannot use that preset, so there is no built-in way to get bindings in
+   a Node-preset dev server. `nitro-cloudflare-dev` is deprecated in favour of the workerd
+   preset, which leaves `getPlatformProxy()` as the only option (what our plugin does).
+   A "bindings without workerd" dev mode would remove the need for that plugin.
+3. **Nitro v3 RC's workerd dev preset fails to boot this app's dev bundle**: rolldown build
+   → `Disallowed operation called within global scope … crypto_random`; `NITRO_BUILDER=rollup`
+   → heap OOM, then `Cannot read properties of undefined (reading 'extend')` in Vue's CJS
+   build. The same bundle runs fine in workerd via `wrangler dev`.
+4. **`@nuxt/fonts` 1.2.1 dev handler is not served on the Nitro v3 Node preset.** It
+   registers `addDevServerHandler({ handler: { nuxt, nitro2 } })`; `@nuxt/nitro-v3-server`
+   only rewrites/handles the `nitro2` and unversioned variants for dev handlers, so the
+   `nuxt` variant is left unserved and every `/_fonts/<hash>.woff2` 404s in dev.
 
 ## Checks
 
