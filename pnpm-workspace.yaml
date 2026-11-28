@@ -2,6 +2,10 @@ packages:
   - 'apps/*'
   - 'packages/*'
 
+# Rsbuild resolves Nuxt's virtual modules through pnpm's nested store.
+publicHoistPattern:
+  - '*'
+
 allowBuilds:
   '@parcel/watcher': true
   better-sqlite3: true

@@ -1,4 +1,3 @@
-import svgLoader from 'vite-svg-loader';
 import { fileURLToPath } from 'node:url';
 import { readdirSync, readFileSync } from 'node:fs';
 import { rehypeKatexClassify } from './app/lib/mdc/rehypeKatexClassify';
@@ -34,6 +33,7 @@ function draftBlogRoutes(): string[] {
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
+  builder: 'rsbuild',
   alias: {
     rehypeKatexClassify: fileURLToPath(
       new URL('./app/lib/mdc/rehypeKatexClassify.ts', import.meta.url),
@@ -45,32 +45,6 @@ export default defineNuxtConfig({
     '~/assets/css/prose-reset.css',
     '~/assets/css/katex-reset.css',
   ],
-  vite: {
-    plugins: [
-      svgLoader({
-        defaultImport: 'component',
-        svgoConfig: {
-          plugins: [{ name: 'preset-default' }, { name: 'prefixIds' }],
-        },
-      }),
-    ],
-    resolve: {
-      alias: {
-        '@brand': fileURLToPath(new URL('./public', import.meta.url)),
-      },
-    },
-    optimizeDeps: {
-      include: [
-        'gsap',
-        'gsap/ScrollTrigger',
-        'three',
-        'cannon-es',
-        'three/addons/controls/OrbitControls.js',
-        'three/addons/geometries/TextGeometry.js',
-        'three/addons/loaders/FontLoader.js',
-      ],
-    },
-  },
   app: {
     head: {
       link: [
@@ -136,16 +110,40 @@ export default defineNuxtConfig({
       siteUrl: '', // mapped from NUXT_PUBLIC_SITE_URL; required on Workers
     },
   },
+  experimental: {
+    // Routes are fixed at build time (no runtime addRoute); builds the server
+    // route matcher once instead of per request.
+    staticRoutes: true,
+  },
+  // nitroLegacy stays on (the default with `nitro` v3): @graficos/nuxt-comments
+  // and @nuxtjs/better-auth server runtimes still import from `h3` / `#imports`.
   nitro: {
-    preset: 'cloudflare-module',
+    // Nitro v3 RC cannot boot this app's dev server in workerd (rolldown:
+    // global-scope crypto; rollup: Vue CJS crash), so dev runs on the Node
+    // preset, like graficos.net. Production always builds for Workers. In dev
+    // the Cloudflare bindings are absent: use `cf:preview` (wrangler dev on
+    // the built output) to exercise comments/auth/KV locally.
+    preset:
+      process.env.NODE_ENV === 'production' ? 'cloudflare_module' : undefined,
+    // Nitro externalizes the client-only SQLite wasm import. Give the dev server
+    // a usable URL instead of letting Node try to parse the .wasm as JavaScript.
+    ...(process.env.NODE_ENV === 'production'
+      ? {}
+      : {
+          alias: {
+            'sqlite3.wasm': fileURLToPath(
+              new URL('server/sqlite3-wasm.cjs', import.meta.url),
+            ),
+          },
+        }),
     // The FS payload cache stores a route's payload at its URL path, so the
     // `/glossary` index (file) collides with `/glossary/<term>` (directory)
     // and throws ENOTDIR. Memory storage in dev avoids the collision; dev-only.
-    devStorage: {
-      'cache:nuxt:payload': { driver: 'memory' },
-    },
-    cloudflareDev: {
-      configPath: './wrangler.toml',
+    // (Nitro v3 renamed `storage`/`devStorage` to `kv` inside `$development`.)
+    $development: {
+      kv: {
+        'cache:nuxt:payload': { driver: 'memory' },
+      },
     },
     prerender: {
       crawlLinks: true,
@@ -170,8 +168,29 @@ export default defineNuxtConfig({
     },
   },
   compatibilityDate: '2026-08-14',
+  hooks: {
+    // Rsbuild parses @nuxt/content's virtual components template as JavaScript,
+    // so drop its TS annotations and resolve its relative import paths.
+    ready: (nuxt) => {
+      const template = nuxt.options.build.templates.find(
+        (t) => t.filename === 'content/components.ts',
+      );
+      const getContents = template?.getContents;
+      if (typeof getContents === 'function') {
+        template.getContents = async (context) => {
+          const { resolve } = await import('node:path');
+          const base = resolve(context.nuxt.options.buildDir, 'content');
+          return (await getContents(context))
+            .replaceAll(': string[]', '')
+            .replaceAll(
+              /(import\(")(\.[^"]+)("\))/g,
+              (_, start, path, end) => `${start}${resolve(base, path)}${end}`,
+            );
+        };
+      }
+    },
+  },
   modules: [
-    'nitro-cloudflare-dev',
     '@nuxtjs/color-mode',
     '@nuxtjs/tailwindcss',
     '@nuxt/content',
@@ -179,6 +198,36 @@ export default defineNuxtConfig({
     'nuxt-i18n-micro',
     '@nuxtjs/better-auth', // also auto-added by @graficos/nuxt-comments
     '@graficos/nuxt-comments',
+    // Runs last, after the modules above have registered their Nitro config.
+    function nitroV3Compat(_options, nuxt) {
+      nuxt.hook('nitro:config', (config) => {
+        // @nuxtjs/color-mode still sets Nitro v2's `externals.inline`; Nitro v3
+        // wants the same packages in `noExternals`.
+        const externals = (config as { externals?: { inline?: string[] } })
+          .externals;
+        if (
+          externals &&
+          Object.keys(externals).every((key) => key === 'inline')
+        ) {
+          config.noExternals = [
+            ...(Array.isArray(config.noExternals) ? config.noExternals : []),
+            ...(externals.inline ?? []),
+          ];
+          delete (config as { externals?: unknown }).externals;
+          delete (nuxt.options.nitro as { externals?: unknown }).externals;
+        }
+
+        // The Cloudflare worker uses D1 (never node:fs). Prerendering still
+        // needs the local SQLite adapter, so alias it to a stub that only
+        // loads better-sqlite3 while prerendering.
+        if (config.preset?.startsWith('cloudflare')) {
+          config.alias ||= {};
+          config.alias['#content/local-adapter'] = fileURLToPath(
+            new URL('server/content-local-adapter.stub.ts', import.meta.url),
+          );
+        }
+      });
+    },
   ],
   comments: {
     database: { binding: 'DB' },
