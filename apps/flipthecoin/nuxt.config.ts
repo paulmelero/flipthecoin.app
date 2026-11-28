@@ -227,6 +227,16 @@ export default defineNuxtConfig({
           );
         }
       });
+
+      // nuxt-i18n-micro's own `prerender:routes` hook deletes every path it
+      // treats as "internal" (`/sitemap.xml`, `/robots.txt`, …) from the
+      // prerender seed set, so nothing links here and the sitemap would
+      // otherwise SSR at runtime. This module is last in `modules`, so this
+      // hook runs after it and puts the sitemap back; `/robots.txt` is a
+      // static public file and needs no seed.
+      nuxt.hook('prerender:routes', ({ routes }) => {
+        routes.add('/sitemap.xml');
+      });
     },
   ],
   comments: {

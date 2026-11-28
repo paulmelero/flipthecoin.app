@@ -79,11 +79,17 @@ Consequences for `pnpm dev` (Node preset):
 Pinned exact (`0.3.3`, and in `.nuxtrc` setups) until the comments module ships a template
 for newer better-auth.
 
-## Pre-existing (not from this migration)
+## Pre-existing issues fixed by this migration
 
-- `/sitemap.xml` never prerendered: `nuxt-i18n-micro`'s `prerender:routes` hook deletes it
-  from the seed list (hardcoded `/^\/sitemap.*\.xml$/` "internal path" filter). Verified the
-  same on `main` (Nuxt 4.4.2/Nitro 2). The sitemap SSRs from D1 at runtime instead.
+- `/sitemap.xml` never prerendered: `nuxt-i18n-micro`'s `prerender:routes` hook deletes every
+  path its `isInternalPath` filter treats as "internal" (`/^\/sitemap.*\.xml$/`, `/robots.txt`,
+  favicon, `*.xml|txt|ico|json|js|css|…`) from the prerender seed set — so the
+  `'/sitemap.xml': { prerender: true }` route rule never took effect and the sitemap was
+  SSR'd from D1 on every hit. The `nitroV3Compat` inline module (last in `modules`, so its
+  hook runs after the i18n module's) re-adds `/sitemap.xml` to the seeds; `/robots.txt` is a
+  static public file and needs nothing. Verified: 205 prerendered routes (was 204), the
+  sitemap ships as a 49 KB static `application/xml` file in `.output/public/`, and
+  `wrangler dev` serves it with 200 without touching D1.
 - `wrangler.toml` `main` triggers a harmless Nitro warning ("Wrangler config main is
   overridden"): Nitro generates `.output/server/wrangler.json` with its own `main`.
 
