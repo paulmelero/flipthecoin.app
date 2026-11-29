@@ -9,7 +9,7 @@ Migration notes for `flipthecoin.app`, following the graficos.net migration
 - Nitro `3.0.261103-rc` (the RC; Nuxt builds with it because `nitro` is in `package.json`)
 - Vue `3.5.46`
 - `@nuxt/content` `3.17.0`
-- `@nuxt/fonts` `1.2.1`
+- `@nuxt/fonts` `1.2.2` (fixes dev font serving, see below)
 - `@nuxtjs/color-mode` `4.1.0`
 - `@nuxtjs/better-auth` stays at `0.3.3` (see below), `@graficos/nuxt-comments` at `0.5.2`
 - `nuxt-i18n-micro` stays at `3.28.5` (pinned in `pnpm-workspace.yaml`)
@@ -117,6 +117,16 @@ for newer better-auth.
   `wrangler dev` serves it with 200 without touching D1.
 - `wrangler.toml` `main` triggers a harmless Nitro warning ("Wrangler config main is
   overridden"): Nitro generates `.output/server/wrangler.json` with its own `main`.
+- **Dev `/_fonts/*` 404 with Nitro 3** (fixed in `@nuxt/fonts` 1.2.2): the module's inline dev
+  handler was registered as a **route**, and Nitro 3 mounts dev handlers as routes _behind the
+  dev server's own middleware, which answers every request_ — so font requests never reached
+  it and fell through to the renderer. The upstream fix
+  ([nuxt/fonts#988](https://github.com/nuxt/fonts/pull/988), release
+  [v1.2.2](https://github.com/nuxt/fonts/releases/tag/v1.2.2)) marks the handler
+  `middleware: true` so it runs in the middleware chain and keeps serving fonts from memory;
+  it also returns `undefined` for unknown names so it cannot shadow a public file.
+  Verified here on Rsbuild + `nitro@3.0.261103-rc`: page 200, `/_fonts/*` 200, no dev cache
+  writes, no client errors.
 
 ## Known warnings that are not regressions
 
@@ -126,20 +136,6 @@ for newer better-auth.
   `@iconify-json/*` packages in `devDependencies` are not loaded by anything. Pre-existing
   and unrelated to the migration; fix by adopting `@nuxt/icon` (or preloading collections
   with `addCollection`). Vue reports it as check-only, the DOM is not rectified.
-- **`/_fonts/*` 404s in `pnpm dev`.** `@nuxt/fonts` 1.2.1 serves fonts in dev from an
-  in-memory map through an inline function dev handler
-  (`addDevServerHandler({ handler: { nuxt, nitro2 } })`). Nitro 3 runs its dev server in a
-  worker and cannot carry an inline function across that boundary: the handler is absent from
-  `.nuxt/dev/index.mjs` and both real and bogus `/_fonts/*.woff2` requests fall through to the
-  Nuxt renderer (while Nitro routes like `/sitemap.xml` are served). The browser therefore
-  falls back to the system font in dev. Production is unaffected — fonts are written to
-  `.output/public/_fonts/` and served as static assets (verified in `wrangler dev`).
-  **Fixed upstream in [nuxt/fonts#988](https://github.com/nuxt/fonts/pull/988)**: in dev the
-  module now writes rendered fonts into the cache directory it already registers as a Nitro
-  public asset directory, so they are served from disk on any builder and Nitro version.
-  Verified against this app (Rsbuild + `nitro@3.0.261103-rc`: 48 fonts cached, `/_fonts/*`
-  200 on a cold start) and with the module's full test suite (208 passing). Remove this note
-  once the release lands and `@nuxt/fonts` is bumped.
 - **`@nuxtjs/mdc` dynamic-import warning** under Rspack: "Rspack cannot determine which
   modules to bundle" for `@nuxtjs/mdc/dist/runtime/parser/utils/plugins.js`. Harmless.
 
@@ -159,12 +155,6 @@ for newer better-auth.
    → `Disallowed operation called within global scope … crypto_random`; `NITRO_BUILDER=rollup`
    → heap OOM, then `Cannot read properties of undefined (reading 'extend')` in Vue's CJS
    build. The same bundle runs fine in workerd via `wrangler dev`.
-4. **`@nuxt/fonts` 1.2.1 dev handler is not served on the Nitro v3 Node preset.**
-   `@nuxt/nitro-v3-server` only rewrites/handles the `nitro2` and unversioned dev handler
-   variants, and an inline function cannot cross into the dev worker, so the `nuxt` variant is
-   left unserved and every `/_fonts/<hash>.woff2` 404s in dev. **Fixed in
-   [nuxt/fonts#988](https://github.com/nuxt/fonts/pull/988)** (served from the public asset
-   directory instead of a dev handler).
 
 ## Checks
 
