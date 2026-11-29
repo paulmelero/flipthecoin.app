@@ -42,6 +42,10 @@ Migration notes for `flipthecoin.app`, following the graficos.net migration
   - aliases `#content/local-adapter` to `server/content-local-adapter.stub.ts` when the
     preset is Cloudflare: the worker uses D1, prerendering still needs local SQLite.
 - **`server/sqlite3-wasm.cjs`** dev alias for the client-only SQLite wasm import.
+- **`@nuxtjs/mdc` dynamic-import rule** (`rsbuild:config`): the parser loads its plugins with
+  `import(variable)`, which Rspack cannot analyse. A rule matching the package with
+  `parser.importDynamic = false` (Rspack's documented remedy for third-party packages doing
+  this) removes the dev warning instead of leaving it to be ignored.
 - **`server/plugins/cloudflare-context.ts`**: Nitro v3 moved the Cloudflare bindings from
   `event.context.cloudflare` to `event.runtime.cloudflare` (h3 v2/srvx). The plugin mirrors
   them back onto `event.context.cloudflare` — `@graficos/nuxt-comments`, the Better Auth D1
@@ -137,8 +141,10 @@ for newer better-auth.
   `@iconify-json/*` packages in `devDependencies` are not loaded by anything. Pre-existing
   and unrelated to the migration; fix by adopting `@nuxt/icon` (or preloading collections
   with `addCollection`). Vue reports it as check-only, the DOM is not rectified.
-- **`@nuxtjs/mdc` dynamic-import warning** under Rspack: "Rspack cannot determine which
-  modules to bundle" for `@nuxtjs/mdc/dist/runtime/parser/utils/plugins.js`. Harmless.
+- **`@sqlite.org/sqlite-wasm` dynamic-path warnings** in `pnpm build` (two): `new URL(path,
+import.meta.url)` and `new Worker(new URL(proxyUri, import.meta.url))` in its Emscripten
+  glue. They come from code paths this app never uses (the wasm is only loaded
+  client-side), and the build output is correct. Pre-existing, harmless.
 
 ## Upstream issues worth reporting
 

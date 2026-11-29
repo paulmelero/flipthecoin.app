@@ -210,6 +210,16 @@ export default defineNuxtConfig({
       // client throws `process is not defined`. `process.env` also keeps the
       // other `process.env.*` reads in client-side deps (nuxt-i18n-micro) safe.
       nuxt.hook('rsbuild:config', (config) => {
+        // @nuxtjs/mdc loads its parser plugins with a runtime `import(variable)`, which Rspack
+        // cannot analyse. Rspack's advice for a third-party package doing this is a rule that
+        // leaves such dynamic imports alone (`parser.importDynamic = false`).
+        config.module ||= {};
+        config.module.rules ||= [];
+        config.module.rules.push({
+          test: /[\\/]@nuxtjs[\\/]mdc[\\/]/,
+          parser: { importDynamic: false },
+        });
+
         const source = config.environments?.client?.source;
         if (!source?.define) return;
         source.define['process.env'] = JSON.stringify({
