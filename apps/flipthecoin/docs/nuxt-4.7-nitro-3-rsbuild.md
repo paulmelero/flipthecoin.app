@@ -160,7 +160,7 @@ for newer better-auth.
 ## Checks
 
 ```sh
-pnpm install --no-frozen-lockfile   # re-links with publicHoistPattern
+pnpm install --frozen-lockfile
 pnpm build                          # → cloudflare_module + prerender
 pnpm --filter @flipthecoin/app test:run
 pnpm dev                            # Node preset; needs .env secrets
