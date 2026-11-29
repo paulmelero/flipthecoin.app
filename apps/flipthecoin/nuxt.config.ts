@@ -211,14 +211,23 @@ export default defineNuxtConfig({
       // other `process.env.*` reads in client-side deps (nuxt-i18n-micro) safe.
       nuxt.hook('rsbuild:config', (config) => {
         // @nuxtjs/mdc loads its parser plugins with a runtime `import(variable)`, which Rspack
-        // cannot analyse. Rspack's advice for a third-party package doing this is a rule that
-        // leaves such dynamic imports alone (`parser.importDynamic = false`).
-        config.module ||= {};
-        config.module.rules ||= [];
-        config.module.rules.push({
-          test: /[\\/]@nuxtjs[\\/]mdc[\\/]/,
-          parser: { importDynamic: false },
-        });
+        // cannot analyse and warns about. `importDynamic: false` leaves fully dynamic imports
+        // to the runtime instead (Rspack's documented remedy for packages doing this). It has
+        // to be applied through `tools.rspack`, because Rsbuild normalises `module` after the
+        // `rsbuild:config` hook runs.
+        const previousRspack = config.tools?.rspack;
+        config.tools ||= {};
+        config.tools.rspack = (rspackConfig) => {
+          if (typeof previousRspack === 'function') {
+            previousRspack(rspackConfig, undefined as never);
+          }
+          rspackConfig.module ||= {};
+          rspackConfig.module.rules ||= [];
+          rspackConfig.module.rules.push({
+            test: /[\\/]@nuxtjs[\\/]mdc[\\/]/,
+            parser: { importDynamic: false },
+          });
+        };
 
         const source = config.environments?.client?.source;
         if (!source?.define) return;
