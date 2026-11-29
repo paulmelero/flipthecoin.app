@@ -46,9 +46,10 @@ Migration notes for `flipthecoin.app`, following the graficos.net migration
   `event.context.cloudflare` to `event.runtime.cloudflare` (h3 v2/srvx). The plugin mirrors
   them back onto `event.context.cloudflare` — `@graficos/nuxt-comments`, the Better Auth D1
   provider and `server/api/subscribe.ts` all still read the old location.
-- **`.env` is now required for `pnpm dev`** (`NUXT_BETTER_AUTH_SECRET`, `NUXT_APP_SECRET`):
-  better-auth derives a secret with crypto at startup when none is set, which workerd
-  forbids at global scope.
+- **`.env` with `NUXT_BETTER_AUTH_SECRET` is recommended for `pnpm dev`**: without it,
+  better-auth derives a fresh secret at each start, which signs out dev sessions on every
+  restart. Also needed when temporarily running the dev server in workerd, which forbids the
+  secret derivation at global scope.
 
 ## Dev server runs on the Node preset
 
