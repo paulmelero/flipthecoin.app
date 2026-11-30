@@ -148,6 +148,12 @@ for newer better-auth.
   `wrangler dev` serves it with 200 without touching D1.
 - `wrangler.toml` `main` triggers a harmless Nitro warning ("Wrangler config main is
   overridden"): Nitro generates `.output/server/wrangler.json` with its own `main`.
+- **Draft posts were listed but 404'd** (pre-existing, since `f915169 chore: Upgraded Nuxt`):
+  listings filtered on `post.meta.published`, but Content v3 returns `published` at the top
+  level, so the check was always true. The two drafts were linked from `/blog`, the home
+  page, the series index and a series page, while their pages correctly 404. Fixed with
+  `isPostPublished()` (`app/utils/content.ts`), used by every listing, and covered by
+  `tests/unit/blogContent.test.ts`.
 - **Dev `/_fonts/*` 404 with Nitro 3** (fixed in `@nuxt/fonts` 1.2.2): the module's inline dev
   handler was registered as a **route**, and Nitro 3 mounts dev handlers as routes _behind the
   dev server's own middleware, which answers every request_ — so font requests never reached

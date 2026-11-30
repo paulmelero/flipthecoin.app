@@ -15,9 +15,7 @@ const { data } = await useAsyncData(
   { watch: [locale] },
 );
 
-const posts = computed(
-  () => data.value?.filter((p) => p.meta?.published !== false) ?? [],
-);
+const posts = computed(() => data.value?.filter(isPostPublished) ?? []);
 
 const formatDate = (raw: string | undefined) => {
   if (!raw) return '';
