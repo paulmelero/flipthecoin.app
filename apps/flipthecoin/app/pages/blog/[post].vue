@@ -240,9 +240,9 @@ useHead(
     <BlogComments :resource="commentsResource" />
   </div>
 
-  <div v-if="seriesData?.members?.length" class="mb-16">
+  <div v-if="seriesData?.meta && seriesData.members.length" class="mb-16">
     <BlogSeriesNav
-      :series="{ title: seriesData.meta?.title ?? seriesData.seriesSlug }"
+      :series="seriesData.meta"
       :members="seriesData.members"
       :current-slug="slug"
     />

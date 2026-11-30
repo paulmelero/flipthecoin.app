@@ -1,7 +1,7 @@
 ---
 title: 'The Coin That Remembers'
 slug: the-coin-that-remembers
-series: Chaos
+series: random-walks
 seriesOrder: 4
 _locale: en
 description: 'A coin has a past, but when we study probability, we routinely treat successive coin tosses as independent.'

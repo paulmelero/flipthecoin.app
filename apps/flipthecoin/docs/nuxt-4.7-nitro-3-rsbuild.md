@@ -60,6 +60,27 @@ Migration notes for `flipthecoin.app`, following the graficos.net migration
   restart. Also needed when temporarily running the dev server in workerd, which forbids the
   secret derivation at global scope.
 
+## Prerendering
+
+Two Nitro 3 / Nuxt 4.7 behaviours affect content pages:
+
+- `nitro.prerender.crawlLinks` defaults to `false` in Nitro 3, so wildcard route rules
+  (`/blog/**`, `/glossary/**`) would prerender only their index pages. `nuxt.config.ts` sets
+  it back to `true`.
+- Nuxt 4.7 shares resolved async data during prerendering, keyed by the `useAsyncData` key.
+  A dynamic page with a static key would render the first route's data on every route, so the
+  dynamic pages here use reactive route-specific keys (for example
+  `` `blog-post-${locale}-${slug}` ``) and render distinct content per route (verified in the
+  output).
+
+A dangling `series:` frontmatter value exposed a related failure: `the-coin-that-remembers`
+pointed at a `Chaos` series that does not exist, so the crawl produced `/blog/series/Chaos`,
+which rendered a "not found" note with a **200** status and the site's default title. Fixed by
+moving the post to `random-walks` (`seriesOrder: 4` fits its 1–3), making the series page
+throw a 404 when the series is missing, rendering the post's series block only when the
+series document exists, and adding `tests/unit/blogContent.test.ts`, which fails when a
+published post references a series that is not defined for its locale.
+
 ## Dev server runs on the Node preset
 
 Nitro v3 RC cannot boot this app's dev server inside workerd:

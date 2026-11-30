@@ -41,6 +41,11 @@ const meta = computed(() => seriesData.value?.meta ?? null);
 const members = computed(() => seriesData.value?.members ?? []);
 const found = computed(() => !!meta.value && members.value.length > 0);
 
+// A series that does not exist must not prerender (or serve) a 200 page.
+if (!found.value) {
+  throw createError({ statusCode: 404, statusMessage: 'Series not found' });
+}
+
 // Resolve authors so we can show the series author once (derived from the first
 // member), reusing the same lookup as pages/blog/index.vue.
 const { data: authors } = await useAsyncData('series-page-authors', () =>
