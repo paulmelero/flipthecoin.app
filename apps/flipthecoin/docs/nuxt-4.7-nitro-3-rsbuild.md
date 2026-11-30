@@ -167,6 +167,12 @@ import.meta.url)` and `new Worker(new URL(proxyUri, import.meta.url))` in its Em
    → `Disallowed operation called within global scope … crypto_random`; `NITRO_BUILDER=rollup`
    → heap OOM, then `Cannot read properties of undefined (reading 'extend')` in Vue's CJS
    build. The same bundle runs fine in workerd via `wrangler dev`.
+4. **Rspack's "Dynamic module path" help text is misleading for `new URL()`/`new Worker()`.**
+   The warning covers three constructs with three different options — `importDynamic` for
+   `import(variable)`, `dynamicUrl` for dynamic `new URL()`, `worker` for `new Worker()` —
+   but the help always suggests `parser.importDynamic`. Following it for a `new URL()`
+   warning does nothing (this is how the first attempt at silencing sqlite-wasm failed).
+   A construct-specific hint (or naming all three) would save that detour.
 
 ## Checks
 
