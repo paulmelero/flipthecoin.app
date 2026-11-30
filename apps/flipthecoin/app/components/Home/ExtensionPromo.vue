@@ -1,7 +1,4 @@
 <script setup lang="ts">
-import ChromeIcon from '@brand/img/icons/google-chrome-logo-svgrepo-com.svg?component';
-import FirefoxIcon from '@brand/img/icons/firefox-logo.svg?component';
-
 const { $t, localePath } = useI18n();
 </script>
 
@@ -22,11 +19,11 @@ const { $t, localePath } = useI18n();
         </p>
         <div class="flex flex-wrap gap-3">
           <NuxtLink :to="localePath('/extension')" class="btn btn-primary">
-            <ChromeIcon class="size-4 shrink-0" aria-hidden="true" />
+            <IconsChrome class="size-4 shrink-0" aria-hidden="true" />
             {{ $t('home.extension.installChrome') }}
           </NuxtLink>
           <NuxtLink :to="localePath('/extension')" class="btn btn-outline">
-            <FirefoxIcon class="size-4 shrink-0" aria-hidden="true" />
+            <IconsFirefox class="size-4 shrink-0" aria-hidden="true" />
             {{ $t('home.extension.installFirefox') }}
           </NuxtLink>
         </div>

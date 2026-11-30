@@ -1,7 +1,7 @@
 ---
 title: 'La moneda que recuerda'
 slug: la-moneda-que-recuerda
-series: Chaos
+series: random-walks
 seriesOrder: 4
 _locale: es
 description: 'Una moneda tiene un pasado, pero cuando estudiamos probabilidad, tratamos habitualmente los lanzamientos sucesivos como independientes.'

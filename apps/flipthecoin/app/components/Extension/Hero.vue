@@ -1,7 +1,4 @@
 <script setup lang="ts">
-import ChromeIcon from '@brand/img/icons/google-chrome-logo-svgrepo-com.svg?component';
-import FirefoxIcon from '@brand/img/icons/firefox-logo.svg?component';
-
 const { $t } = useI18n();
 
 const CHROME_STORE_URL =
@@ -30,7 +27,7 @@ const FIREFOX_STORE_URL =
             rel="noopener noreferrer"
             class="btn btn-primary"
           >
-            <ChromeIcon
+            <IconsChrome
               class="size-4 shrink-0"
               fill="currentColor"
               aria-hidden="true"
@@ -43,7 +40,7 @@ const FIREFOX_STORE_URL =
             rel="noopener noreferrer"
             class="btn btn-primary"
           >
-            <FirefoxIcon
+            <IconsFirefox
               class="size-4 shrink-0"
               fill="currentColor"
               aria-hidden="true"

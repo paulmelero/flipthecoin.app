@@ -12,12 +12,9 @@ export default defineEventHandler(async (event: H3Event) => {
       });
     }
 
-    const KV =
-      event.context.cloudflare.env[
-        import.meta.env.NODE_ENV === 'development'
-          ? 'flipthecoin-app-flipthecoin_emails_list_local'
-          : 'flipthecoin_emails_list'
-      ];
+    // Bindings come from server/plugins/cloudflare-context.ts in both dev
+    // (wrangler local proxy) and production (Cloudflare preset).
+    const KV = event.context.cloudflare?.env?.flipthecoin_emails_list;
 
     await KV?.put('email', body.email).then(console.log);
 
