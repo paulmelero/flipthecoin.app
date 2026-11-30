@@ -227,6 +227,12 @@ export default defineNuxtConfig({
             test: /[\\/]@nuxtjs[\\/]mdc[\\/]/,
             parser: { importDynamic: false },
           });
+          // sqlite-wasm resolves OPTIONS/worker URLs at runtime; leaving dynamic `new URL()`
+          // alone keeps its static `new URL('sqlite3.wasm', import.meta.url)` bundled.
+          rspackConfig.module.rules.push({
+            test: /[\\/]@sqlite\.org[\\/]sqlite-wasm[\\/]/,
+            parser: { dynamicUrl: false, worker: false },
+          });
         };
 
         const source = config.environments?.client?.source;

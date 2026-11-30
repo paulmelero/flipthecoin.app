@@ -42,11 +42,15 @@ Migration notes for `flipthecoin.app`, following the graficos.net migration
   - aliases `#content/local-adapter` to `server/content-local-adapter.stub.ts` when the
     preset is Cloudflare: the worker uses D1, prerendering still needs local SQLite.
 - **`server/sqlite3-wasm.cjs`** dev alias for the client-only SQLite wasm import.
-- **`@nuxtjs/mdc` dynamic-import rule** (`rsbuild:config` → `tools.rspack`): the parser loads
-  its plugins with `import(variable)`, which Rspack cannot analyse. A rule matching the
-  package with `parser.importDynamic = false` (Rspack's documented remedy for third-party
-  packages doing this) removes the warning. It has to go through `tools.rspack`: Rsbuild
-  normalises `module` after the `rsbuild:config` hook, so rules added there are dropped.
+- **Dynamic-path parser rules** (`rsbuild:config` → `tools.rspack`) silence the
+  "Dynamic module path" warnings from two dependencies. They have to go through
+  `tools.rspack`: Rsbuild normalises `module` after the `rsbuild:config` hook, so rules added
+  there are dropped.
+  - `@nuxtjs/mdc` loads parser plugins with `import(variable)` → `parser.importDynamic = false`.
+  - `@sqlite.org/sqlite-wasm` resolves OPTIONS/worker URLs at runtime →
+    `parser.dynamicUrl = false` and `parser.worker = false`. This only affects _dynamic_
+    `new URL()`/`new Worker()`: its static `new URL('sqlite3.wasm', import.meta.url)` is still
+    bundled (the `*.module.wasm` asset is still emitted).
 - **`server/plugins/cloudflare-context.ts`**: Nitro v3 moved the Cloudflare bindings from
   `event.context.cloudflare` to `event.runtime.cloudflare` (h3 v2/srvx). The plugin mirrors
   them back onto `event.context.cloudflare` — `@graficos/nuxt-comments`, the Better Auth D1
