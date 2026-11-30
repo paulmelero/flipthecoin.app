@@ -18,9 +18,7 @@ const { data } = await useAsyncData(
   { watch: [locale] },
 );
 
-const posts = computed(() =>
-  data.value?.filter((post) => post.meta.published !== false),
-);
+const posts = computed(() => data.value?.filter(isPostPublished));
 
 const { data: series } = await useAsyncData(
   () => `blog-series-${locale.value}`,

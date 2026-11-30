@@ -24,7 +24,7 @@ const { data: seriesData } = await useAsyncData(
         .where('_locale', '=', locale.value)
         .all(),
     ]);
-    const published = (members ?? []).filter((m) => m.meta.published !== false);
+    const published = (members ?? []).filter(isPostPublished);
     // `seriesOrder` may land top-level or under `.meta` — read both, mirroring
     // the defensive pattern in pages/blog/[post].vue.
     const orderOf = (m: (typeof published)[number]) =>

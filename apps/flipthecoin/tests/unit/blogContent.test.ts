@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { isPostPublished } from '../../app/utils/content';
 
 // A post whose `series` has no matching series document produces a link to a
 // series page that renders "not found" — and Nitro prerenders it, so the build
@@ -36,6 +37,13 @@ const publishedPosts = readdirSync(join(root, 'content/blog'))
   .filter(({ data }) => field(data, 'published') !== 'false');
 
 describe('blog content', () => {
+  it('treats drafts as unpublished wherever the flag is stored', () => {
+    expect(isPostPublished({ published: false })).toBe(false);
+    expect(isPostPublished({ meta: { published: false } })).toBe(false);
+    expect(isPostPublished({ published: true })).toBe(true);
+    expect(isPostPublished(undefined)).toBe(true);
+  });
+
   it('only references series that exist for the post locale', () => {
     const missing = publishedPosts
       .filter(({ data }) => field(data, 'series'))

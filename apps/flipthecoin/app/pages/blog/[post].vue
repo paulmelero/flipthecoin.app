@@ -83,7 +83,7 @@ const { data: seriesData } = await useAsyncData(
         .where('_locale', '=', locale.value)
         .first(),
     ]);
-    const published = (members ?? []).filter((m) => m.meta.published !== false);
+    const published = (members ?? []).filter(isPostPublished);
     // `seriesOrder` lands top-level (not under `.meta`); read both to be safe.
     const orderOf = (m: (typeof published)[number]) =>
       (m.meta?.seriesOrder ??

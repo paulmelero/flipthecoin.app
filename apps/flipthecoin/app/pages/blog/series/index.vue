@@ -16,7 +16,7 @@ const { data } = await useAsyncData(
     // Count published members per series slug.
     const counts: Record<string, number> = {};
     for (const post of posts ?? []) {
-      if (post.meta.published === false) continue;
+      if (!isPostPublished(post)) continue;
       const s = (post.meta?.series ?? (post as { series?: string }).series) as
         | string
         | undefined;
